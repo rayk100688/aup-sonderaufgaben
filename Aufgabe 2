@@ -1,0 +1,30 @@
+fn rotate_right(n: u32, i: u32) -> u32 {                        //Anlegen der Grundfunktion "rotate_right"
+    fn potenziert (basis: u32, exponent: u32)->u32 {            //Anlegen der Hilfsfunktion zum potenzieren
+		if exponent > 0 {                                       //Wenn der Exponent größer als 0 ist...
+		basis * potenziert (basis, exponent-1)	                //...wird die Basis mit dem rekursiven Aufruf (Exponent - 1) multipliziert
+		}	
+		else{                                                   //Wenn der Exponent 0 erreicht ist der Rückgabewert 1 (Neutral bei Multiplikation)
+		1	                                                    //->Rekursionsstop
+		}	
+	}
+	fn literallaenge (literal: u32,keinzaehler: u32)->u32 {     //Anlegen der Hilfsfunktion zur Ermittlung der Literallaenge von n
+		if literal%10 != literal {                              //Wenn das Literal mindestens 2 Stellen hat
+		literallaenge (literal/10,keinzaehler+1)	            //Rekursiver Aufruf mit Literallänge-1 und Keinzähler +1
+		}
+		else {
+		keinzaehler                                             //Sobald das Literal nur noch eine Stelle hat Rückgabe des Keinzählerwertes
+		}	
+	}
+	n%potenziert(10,literallaenge(n,1)-i%literallaenge(n,1))*potenziert(10,i%literallaenge(n,1))+n/potenziert(10,literallaenge(n,1)-i%literallaenge(n,1))	
+}   //Entnahme der nachrückenden Ziffern, setzen auf die vordersten Stellen des Literals und addition den Überläufer-Ziffern --> erzeugt Tausch
+
+fn main() {
+	println!("12345,0={}",rotate_right(12345,0));
+	println!("12345,1={}",rotate_right(12345,1));
+	println!("12345,2={}",rotate_right(12345,2));
+	println!("12345,3={}",rotate_right(12345,3));
+	println!("12345,4={}",rotate_right(12345,4));
+	println!("12345,5={}",rotate_right(12345,5));
+	println!("12345,10={}",rotate_right(12345,10));
+	println!("5,20={}",rotate_right(5,20));
+}
