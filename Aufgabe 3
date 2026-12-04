@@ -1,0 +1,137 @@
+struct MMAssessment {  	//Original struct für Ergebnis
+    white: u8,			//Weiße Marker (max5, ganzzahlig)
+    black: u8,			//Schwarze Marker (max5, ganzzahlig)
+}
+
+fn mmeval_tuple (guess:(u8,u8,u8,u8,u8), code:(u8,u8,u8,u8,u8))-> MMAssessment{													//Präsenzteil mit Tupeln statt Arrays
+	MMAssessment {																												//Belegen der Werte des Original-struct mit den ermittelten Markerwerten
+		white:mmeval([guess.0,guess.1,guess.2,guess.3,guess.4],[code.0,code.1,code.2,code.3,code.4]).white,						//Aufruf Markerfunktion Ergebnis weiß (mit Tupelindizes im Array)
+		black:mmeval([guess.0,guess.1,guess.2,guess.3,guess.4],[code.0,code.1,code.2,code.3,code.4]).black						//Aufruf Markerfunktion Ergebnis schwarz (mit Tupelindizes im Array)
+	}
+}
+
+fn mmeval(guess: [u8;5], code: [u8;5]) -> MMAssessment {																		//Originalsignatur (!nicht verändern!)
+	fn mark (copyguess:[u8;5], copycode:[u8;5],maskguess:[u8;5], maskcode:[u8;5], index:[usize;2], marker:[u8;2])->[u8;2]{		//Hilfsfunktion zum Auswerten und Marker verteilen
+		if index[0]<5 {																											//Index0 für Position im Code-Farbschema (5 Positionen für schwarz-Abgleich) 0-4
+			if copycode[index[0]]==copyguess[index[0]]{																			//Abgleich der Werte für den gleichen Index (Code-Farbschema) = Übereinstimmung
+				mark (copyguess,copycode,																						//Rekursiver Aufruf mit
+							maskiere (maskguess,index[0]),																		//Eintrag in Maske Guess am aktuellen Index0
+							maskiere (maskcode,index[0]),																		//Eintrag in Maske Code am aktuellen Index0
+							[index[0]+1,index[1]],																				//Den Index0 (Code Farbschema) eins hoch gezählt für nächste Prüfung
+							[marker[0]+1,marker[1]])																			//Den schwarzen Marker um eins hoch gezählt (weil Treffer Farbe und Position)
+			}
+			else{																												//Abgleich der Werte für den gleichen Index (Code-Farbschema) = keine Übereinstimmung
+				mark (copyguess,copycode,																						//Rekursiver Aufruf mit
+							maskguess,
+							maskcode,
+							[index[0]+1,index[1]],																				//Den Index0 (Code Farbschema) eins hoch gezählt für nächste Prüfung
+							[marker[0],marker[1]])
+			}	
+		}																														//Überprüfung der Schwarzen Marker nach 5 Durchläufen beendet
+		else if index[0]<10{																									//Index0 für Position im Code-Farbschema (5 Positionen für weiß-Abgleich) 5-9
+			if maskcode[index[0]-5]!=1{																							//Abgleich mit Maske: noch kein Treffer in Code (Korrektursubtrahent 5 für 2. Durchlauf) 
+				if index[1]<5{																									//Index1 für Position im Guess-Farbschema (5 Positionen für weiß-Abgleich))
+					if maskguess[index[1]]!=1 {																					//Abgleich mit Maske: noch kein Treffer in Guess 
+						if copycode[index[0]-5]==copyguess[index[1]]{															//Abgleich der Werte für den jeweiligen Index (Code&Guess-Farbschema) = Übereinstimmung
+							mark (copyguess,copycode,																			//Rekursiver Aufruf mit
+										maskiere (maskguess,index[1]),															//Eintrag in Maske Guess am aktuellen Index1
+										maskiere (maskcode,index[0]-5),															//Eintrag in Maske Code am aktuellen Index0
+										[index[0]+1,0],																			//Den Index0 (Code Farbschema) eins hoch gezählt und den Index1 (Guess-Farbschema) zurückgesetzt für nächste Prüfung
+										[marker[0],marker[1]+1])																//Den weißen Marker um eins hoch gezählt (weil Treffer Farbe und Position)
+						}
+						else{																									//Abgleich der Werte für den jeweiligen Index (Code&Guess-Farbschema) = keine Übereinstimmung
+							mark (copyguess,copycode,																			//Rekursiver Aufruf mit
+										maskguess,
+										maskcode,
+										[index[0],index[1]+1],																	//Den Index1 (Guess-Farbschema) um eins hochgezählt für nächste Prüfung
+										[marker[0],marker[1]])
+						}
+					}
+					else{																										//Abgleich mit Maske: Treffer in Guess 																						
+						mark (copyguess,copycode,																				//Rekursiver Aufruf mit
+										maskguess,
+										maskcode,
+										[index[0],index[1]+1],																	//Den Index1 (Guess-Farbschema) um eins hochgezählt für nächste Prüfung
+										[marker[0],marker[1]])
+					}
+				}
+				else{																											//Index1 (Guess-Farbschema) über Maximum und kein Treffer 
+					mark (copyguess,copycode,																					//Rekursiver Aufruf mit
+										maskguess,
+										maskcode,
+										[index[0]+1,0],																			//Den Index0 (Code Farbschema) eins hoch gezählt und den Index1 (Guess-Farbschema) zurückgesetzt für nächste Prüfung
+										[marker[0],marker[1]])
+				}
+			}	
+			else{																												//Abgleich mit Maske: Treffer in Code	
+				mark (copyguess,copycode,																						//Rekursiver Aufruf mit
+										maskguess,
+										maskcode,
+										[index[0]+1,0],																			//Den Index0 (Code Farbschema) eins hoch gezählt und den Index1 (Guess-Farbschema) zurückgesetzt für nächste Prüfung
+										[marker[0],marker[1]])
+			}		
+		}																														//Abfrage beendet
+		else{																													//Index0 (Code-Farbschema) über Maximum
+			[marker[0],marker[1]]																								//Rückgabe der Markerwerte schwarz und weiß 
+		}
+	}
+	fn maskiere (arraymaske:[u8;5],maskierungsindex:usize)->[u8;5]{																//Hilfsfunktion zum Maskieren an Indexposition
+		fn maskenwechsel (arrmask0:u8,arrmask1:u8,arrmask2:u8,arrmask3:u8,arrmask4:u8,startindex:usize,maskingindex:usize)->[u8;5]{ //Weitere Hilfsfunktion für notwendige Parameter zum Ändern des Maskenarrays
+			if startindex==0 {																									//Erste Indexposition
+				if maskingindex==startindex {																					//Abfrage: soll hier maskiert werden? = Positiv
+					return maskenwechsel (1,arrmask1,arrmask2,arrmask3,arrmask4,startindex+1,maskingindex)						//Rekursiver Aufruf mit: erste Position auf 1 setzen, Index hochzählen, Rest beibehalten
+				}
+				else {																											//Abfrage: soll hier maskiert werden? = Negativ
+					return maskenwechsel (arrmask0,arrmask1,arrmask2,arrmask3,arrmask4,startindex+1,maskingindex)				//Rekursiver Aufruf mit: Index hochzählen, Rest beibehalten
+				}
+			}
+			if startindex==1 {																									//Zweite Indexposition
+				if maskingindex==startindex {																					//Abfrage: soll hier maskiert werden? = Positiv
+					return maskenwechsel (arrmask0,1,arrmask2,arrmask3,arrmask4,startindex+1,maskingindex)						//Rekursiver Aufruf mit: zweite Position auf 1 setzen, Index hochzählen, Rest beibehalten
+				}
+				else {																											//Abfrage: soll hier maskiert werden? = Negativ
+					return maskenwechsel (arrmask0,arrmask1,arrmask2,arrmask3,arrmask4,startindex+1,maskingindex)				//Rekursiver Aufruf mit: Index hochzählen, Rest beibehalten
+				}
+			}
+			if startindex==2 {																									//Dritte Indexposition
+				if maskingindex==startindex {																					//Abfrage: soll hier maskiert werden? = Positiv
+					return maskenwechsel (arrmask0,arrmask1,1,arrmask3,arrmask4,startindex+1,maskingindex)						//Rekursiver Aufruf mit: dritte Position auf 1 setzen, Index hochzählen, Rest beibehalten
+				}
+				else {																											//Abfrage: soll hier maskiert werden? = Negativ
+					return maskenwechsel (arrmask0,arrmask1,arrmask2,arrmask3,arrmask4,startindex+1,maskingindex)				//Rekursiver Aufruf mit: Index hochzählen, Rest beibehalten
+				}
+			}
+			if startindex==3 {																									//Vierte Indexposition
+				if maskingindex==startindex {																					//Abfrage: soll hier maskiert werden? = Positiv
+					return maskenwechsel (arrmask0,arrmask1,arrmask2,1,arrmask4,startindex+1,maskingindex)						//Rekursiver Aufruf mit: vierte Position auf 1 setzen, Index hochzählen, Rest beibehalten
+				}
+				else {																											//Abfrage: soll hier maskiert werden? = Negativ
+					return maskenwechsel (arrmask0,arrmask1,arrmask2,arrmask3,arrmask4,startindex+1,maskingindex)				//Rekursiver Aufruf mit: Index hochzählen, Rest beibehalten
+				}
+			}
+			if startindex==4 {																									//Fünfte Indexposition
+				if maskingindex==startindex {																					//Abfrage: soll hier maskiert werden? = Positiv
+					return maskenwechsel (arrmask0,arrmask1,arrmask2,arrmask3,1,startindex+1,maskingindex)						//Rekursiver Aufruf mit: fünfte Position auf 1 setzen, Index hochzählen, Rest beibehalten
+				}
+				else {																											//Abfrage: soll hier maskiert werden? = Negativ
+					return maskenwechsel (arrmask0,arrmask1,arrmask2,arrmask3,arrmask4,startindex+1,maskingindex)				//Rekursiver Aufruf mit: Index hochzählen, Rest beibehalten
+				}
+			}
+			else{																												//Index über Maximum - Rekursionsaustritt
+				return [arrmask0,arrmask1,arrmask2,arrmask3,arrmask4]															//Rückgabe der angepassten Arraymaske 
+			}
+		}
+		maskenwechsel(arraymaske[0],arraymaske[1],arraymaske[2],arraymaske[3],arraymaske[4],0,maskierungsindex)					//Aufruf der zweiten Hilfsfunktion zum auflösen, ändern und wieder zusammensetzen der Arraymaske
+	}																															//Ende Maskierungsfunktion
+	MMAssessment {																												//Belegen der Werte des Original-struct mit den ermittelten Markerwerten
+		white:mark(guess,code,[0;5],[0;5],[0,0],[0,0])[1],																		//Aufruf Markerfunktion Ergebnis weiß
+		black:mark(guess,code,[0;5],[0;5],[0,0],[0,0])[0]																		//Aufruf Markerfunktion Ergebnis schwarz
+	}
+}
+//________________________________Main-Funktion zum testen und debuggen___________________________
+fn main() {
+	println!("{}",mmeval([1,2,3,4,5],[1,2,3,5,4]).black);
+	println!("{}",mmeval([1,2,3,4,5],[1,2,3,5,4]).white);
+	println!("{}",mmeval_tuple(1,2,3,4,5),(1,2,3,5,4).black);
+	println!("{}",mmeval_tuple(1,2,3,4,5),(1,2,3,5,4).white);
+}
