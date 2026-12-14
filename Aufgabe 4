@@ -1,0 +1,150 @@
+enum Instruction { //Aufzählung der verfügbaren Programmbefehle
+	Push(i64), //Fügt einen Wert zum Stack hinzu
+	Drop, //Entfernt einen Wert vom Stack	
+	Add, //Entnimmt die letzten beiden Werte vom Stack, addiert sie und legt das Ergebnis zurück
+	Sub, //Entnimmt die letzten beiden Werte vom Stack, subtrahiert sie und legt das Ergebnis zurück
+	Dup, //Entnimmt den letzten Wert vom Stack und legt ihn zweimal wieder zurück
+	Jump(isize), //Manipuliert den Program Counter
+	JumpIfZero(isize), //Manipuliert den Program Counter, wenn die letzte Rechnung Null ergab
+	Halt, //Beendet das Programm
+}
+
+enum SmError { //Aufzählung der Fehlerfälle
+	StackUnderflow, //Fehler: Zugriff auf leeren Stack
+	OutOfBound, //Fehler: Zugriff auf Index des Befehlsarrays fehlgeschlagen (Halt überlaufen)
+	LongRun //100 Befehle ohne Halt ausgeführt (Endlosschleife)
+}
+
+trait StackMachine { //Deklaration des Traits
+	fn execute<'a>(&self, stack: &'a mut Vec<i64>) -> Result<&'a Vec<i64>,SmError>;	//Signatur der Trait-Funktion
+}
+
+impl StackMachine for [Instruction] { //Implementation für ein Slice des Befehlsarrays (wie lang es auch ist, inkl. ganze Arraylänge)
+	fn execute<'a>(&self, stack: &'a mut Vec<i64>) -> Result<&'a Vec<i64>,SmError>{ //Signatur muss der Trait-Deklaration entsprechen
+		fn schritt<'a>(programm: &[Instruction],stack: &'a mut Vec<i64>, pc:usize, befehle:u8, flag_zero:bool) -> Result<&'a Vec<i64>,SmError>{ //Hilfsfunktion zum Erzeugen von Parametern und für rekursive Aufrufe
+			if befehle > 99 { //Fehlerfall - 100 Befehle ausgeführt (Gefahr einer Endlosschleife)
+				//println!("Fehler erkannt: LongRun"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				return Err(SmError::LongRun); //Rückgabe Fehlerwert
+			}
+			if pc >= programm.len() { //Fehlerfall - Programmindex nicht im Array (größer Maximum, kleiner null nicht im Wertebereich von usize)
+				//println!("Fehler erkannt: OutOfBound"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				return Err(SmError::OutOfBound); //Rückgabe Fehlerwert
+			}
+			if let Instruction::Push(wert) = &programm[pc] { //Musterabgleich am aktuellen Index des Programmcounters (auf "Push")
+				//println!("Push erkannt, wert ist {}",wert); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				stack.push(*wert); //Hinzufügen des Wertes auf den Stack (in den Vektor) - * dereferenziert die in "wert" übergebene Referenz
+				//println!("Vektor: {:?}",stack); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				return schritt (programm, stack, pc + 1, befehle + 1, flag_zero); //Rekursiver Aufruf mit PC+1(nächster Schritt) - return verhindert weiteren Musterabgleich bei Rekursionsauflösung
+			}
+			if let Instruction::Drop = &programm[pc] { //Musterabgleich am aktuellen Index des Programmcounters (auf "Drop")
+				//println!("Drop erkannt"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				if stack.len() < 1{ //Fehlerfall - Stack ist leer - Abzug nicht möglich
+					//println!("Fehler erkannt: StackUnderflow"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+					return Err(SmError::StackUnderflow); //Rückgabe Fehlerwert
+				}
+				stack.pop(); //Entfernen des letzten Wertes vom Stack (aus dem Vektor)
+				//println!("Vektor: {:?}",stack); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				return schritt (programm, stack, pc + 1, befehle + 1, flag_zero); //Rekursiver Aufruf mit PC+1(nächster Schritt) - return verhindert weiteren Musterabgleich bei Rekursionsauflösung
+			}
+			if let Instruction::Add = &programm[pc] { //Musterabgleich am aktuellen Index des Programmcounters (auf "Add")
+				//println!("Add erkannt"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				if stack.len() < 2{ //Fehlerfall - Stack zu klein - Addition nicht möglich (Unwrap abgesichert)
+					//println!("Fehler erkannt: StackUnderflow"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+					return Err(SmError::StackUnderflow); //Rückgabe Fehlerwert
+				}
+				let summand1 = stack.pop().unwrap(); //Letzten Wert von Stack nehmen, Auspacken (weil pop() eine Option liefert), löschen und zwischenspeichern
+				let summand2 = stack.pop().unwrap(); //Letzten Wert von Stack nehmen, Auspacken (weil pop() eine Option liefert), löschen und zwischenspeichern
+				stack.push(summand1+summand2); //Summe in den Stack legen
+				//println!("Vektor: {:?}",stack); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				if summand1+summand2 == 0 { //Abfrage des Rechenergebnisses für Bestimmung des Nullsprungs
+					return schritt (programm, stack, pc + 1, befehle + 1, true) //Nullsprungmarker gesetzt, rekursiver Aufruf mit PC+1(nächster Schritt) - return verhindert weiteren Musterabgleich bei Rekursionsauflösung
+				}
+				else{
+					return schritt (programm, stack, pc + 1, befehle + 1, false); //Nullsprungmarker nicht gesetzt, rekursiver Aufruf mit PC+1(nächster Schritt) - return verhindert weiteren Musterabgleich bei Rekursionsauflösung
+				}
+			}
+			if let Instruction::Sub = &programm[pc] { //Musterabgleich am aktuellen Index des Programmcounters (auf "Sub")
+				//println!("Sub erkannt"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				if stack.len() < 2{ //Fehlerfall - Stack zu klein - Subtraktion nicht möglich (Unwrap abgesichert)
+					//println!("Fehler erkannt: StackUnderflow"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+					return Err(SmError::StackUnderflow); //Rückgabe Fehlerwert
+				}
+				let subtrahend = stack.pop().unwrap(); //Letzten Wert von Stack nehmen, Auspacken (weil pop() eine Option liefert), löschen und zwischenspeichern
+				let minuend = stack.pop().unwrap(); //Letzten Wert von Stack nehmen, Auspacken (weil pop() eine Option liefert), löschen und zwischenspeichern
+				stack.push(minuend-subtrahend); //Differenz in den Stack legen
+				//println!("Vektor: {:?}",stack); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				if minuend-subtrahend == 0 { //Abfrage des Rechenergebnisses für Bestimmung des Nullsprungs
+					return schritt (programm, stack, pc + 1, befehle + 1, true) //Nullsprungmarker gesetzt, rekursiver Aufruf mit PC+1(nächster Schritt) - return verhindert weiteren Musterabgleich bei Rekursionsauflösung
+				}
+				else{
+					return schritt (programm, stack, pc + 1, befehle + 1, false); //Nullsprungmarker nicht gesetzt, rekursiver Aufruf mit PC+1(nächster Schritt) - return verhindert weiteren Musterabgleich bei Rekursionsauflösung
+				}
+			}
+			if let Instruction::Dup =&programm[pc]{ //Musterabgleich am aktuellen Index des Programmcounters (auf "Dup")
+				//println!("Dup erkannt"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				if stack.len() < 1{ //Fehlerfall - Stack ist leer - Abzug nicht möglich
+					//println!("Fehler erkannt: StackUnderflow"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+					return Err(SmError::StackUnderflow); //Rückgabe Fehlerwert
+				}
+				let speicher = stack.pop().unwrap(); //Letzten Wert von Stack nehmen, Auspacken (weil pop() eine Option liefert), löschen und zwischenspeichern
+				stack.push(speicher); //Den gespeicherten Wert in den Stack legen
+				stack.push(speicher); //Den gespeicherten Wert in den Stack legen			
+				//println!("Vektor: {:?}",stack); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				return schritt(programm, stack, pc + 1, befehle + 1, flag_zero); //Rekursiver Aufruf mit PC+1(nächster Schritt) - return verhindert weiteren Musterabgleich bei Rekursionsauflösung
+			}
+			if let Instruction::Jump(wert) = &programm[pc] { //Musterabgleich am aktuellen Index des Programmcounters (auf "Jump")
+				//println!("Jump erkannt, wert ist {}",wert); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				let dist = pc as i128 + *wert as i128 +1; //Zum Verrechnen negativer Zahlen Typumwandlung (Wertebereich groß genug), dann Sprungzielbildung (wert dereferenziert)
+					if dist < 0 || dist >= programm.len() as i128 { //Fehlerfall - Programmindex nicht im Array 
+						//println!("Fehler erkannt: OutOfBound"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+						return Err(SmError::OutOfBound); //Rückgabe Fehlerwert
+					}																									
+				return schritt (programm, stack, dist as usize, befehle + 1, flag_zero); //Rekursiver Aufruf mit PC=Sprungziel als usize typumgewandelt - return verhindert weiteren Musterabgleich bei Rekursionsauflösung
+			}
+			if let Instruction::JumpIfZero(wert) = &programm[pc] { //Musterabgleich am aktuellen Index des Programmcounters (auf "JumpIfZero")
+				//println!("JumpIfZero erkannt, wert ist {}",wert); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				if flag_zero == false { //Abfrage des Nullsprungmarkers
+					return schritt (programm, stack, pc + 1, befehle + 1, flag_zero); //Befehl übersprungen, Rekursiver Aufruf mit PC+1(nächster Schritt) - return verhindert weiteren Musterabgleich bei Rekursionsauflösung
+				}
+				else { //Nullsprungmarker gesetzt --> Sprungausführung
+					let dist = pc as i128 + *wert as i128 +1; //Zum Verrechnen negativer Zahlen Typumwandlung (Wertebereich groß genug), dann Sprungzielbildung (wert dereferenziert)
+					if dist < 0 || dist >= programm.len() as i128 { //Fehlerfall - Programmindex nicht im Array
+						//println!("Fehler erkannt: OutOfBound"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+						return Err(SmError::OutOfBound); //Rückgabe Fehlerwert
+					}																									
+				return schritt (programm, stack, dist as usize, befehle + 1, flag_zero); //Rekursiver Aufruf mit PC=Sprungziel als usize typumgewandelt - return verhindert weiteren Musterabgleich bei Rekursionsauflösung
+				}
+			}
+			if let Instruction::Halt = &programm[pc] { //Musterabgleich am aktuellen Index des Programmcounters (auf "Halt")
+				//println!("Halt erkannt"); //Ausgabe fürs Nachvollziehen der Programmarbeit
+				return Ok(stack); //Rückgabe der Referenz des Vektors (Result ist gefordert, also bei erfolgreicher Ausführung in OK verpackt)
+			}
+			panic!("Nicht implementierter Befehl");	//Mehrzeilenkommentar siehe unten
+/*
+Der Rust-Compiler hat (zu Recht) einen Rückgabewert (Vektor oder Fehlermeldung) verlangt. Bei vollständiger Implementierung aller Enum-Varianten und durch das Abfangen des Indexfehlers
+mit OutOfBound kann dieser Programmteil nicht erreicht werden. Falls doch muss ein Befehl im Enum stehen, der nicht implementiert wurde. Für diesen Fehler gibt es keinen Fehlercode.
+Und die Signatur darf ich nicht verändern. Aber einfach den Vektor zurückgeben ist an der Stelle auch nicht richtig (Auch wenn die Aufgabenstellung mit "in allen weiteren Fällen..." 
+so etwas andeutet. Im Skript habe ich auf Seite 252 eine Lösung gelesen, die hier nicht direkt verboten ist. Zwar wird hier eine Ausgabe getätigt, aber die passiert ja nie. 
+Falls das doch zu Punktabzügen führt merke ich mir "Don't Panic!" und würde es das nächste Mal trotzdem wieder tun. 42
+*/
+		}
+		schritt (self, stack, 0, 0, false) //Aufruf der Hilfsfunktion mit ProgramCounter 0 --> Programmstart und befehle 0 --> erste Ausführung, Markierung für Nullsprung initial auf false									
+	}
+}
+
+fn main() {
+	let mut stack: Vec<i64> = Vec::new(); //Erzeugen des neuen Vektors
+	/*---Befehlsvektor---*/
+	let _befehlsvektor = [  Instruction::Push(1), 
+	                        Instruction::Drop, 
+	                        Instruction::Push(3), 
+	                        Instruction::Push(4), 
+	                        Instruction::Push(5), 
+	                        Instruction::Add, 
+	                        Instruction::Push(9), 
+	                        Instruction::Sub, 
+							Instruction::JumpIfZero(2),
+							Instruction::Dup,
+							Instruction::Jump(-1),
+	                        Instruction::Halt].execute(&mut stack);
+}
